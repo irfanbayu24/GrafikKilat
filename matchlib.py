@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+import durlib as dl
 from checklib import key_text
 
 DEFAULT_NOISE = (
@@ -345,6 +346,10 @@ class MatchResult:
     summary: dict = field(default_factory=dict)
     row_persons: list = field(default_factory=list)     # per baris File 2: [posisi baris File 1] bila Cocok, else []
     row_ambiguous: list = field(default_factory=list)   # per baris File 2: [posisi baris File 1] kandidat bila Ambigu
+    # Posisi (mulai 0) tiap baris hadir / belum_pasti / belum_hadir di File 1 — untuk menempelkan kolom durasi ke laporan.
+    hadir_pos: list = field(default_factory=list)
+    belum_pasti_pos: list = field(default_factory=list)
+    belum_hadir_pos: list = field(default_factory=list)
 
 
 def _free(existing, name: str) -> str:
@@ -421,11 +426,16 @@ def run(matcher: Matcher, df1: pd.DataFrame, df2: pd.DataFrame, text_col: str, u
     }
     row_persons = [[matcher.persons[oc.persons[0]].row] if oc.status == "Cocok" else [] for oc in outcomes]
     row_ambiguous = [[matcher.persons[pi].row for pi in oc.persons] if oc.status == "Ambigu" else [] for oc in outcomes]
+    pos = lambda s: [i for i, x in enumerate(status) if x == s]   # noqa: E731
     return MatchResult(people, by("Hadir"), by("Hadir (belum pasti)"), by("Belum hadir"), by("Nama kosong"),
-                       detail, df2.loc[only_mask].reset_index(drop=True), summary, row_persons, row_ambiguous)
+                       detail, df2.loc[only_mask].reset_index(drop=True), summary, row_persons, row_ambiguous,
+                       hadir_pos=pos("Hadir"), belum_pasti_pos=pos("Hadir (belum pasti)"),
+                       belum_hadir_pos=pos("Belum hadir"))
 
 
-def build_report(res: MatchResult) -> dict:
+def build_report(res: MatchResult, dur_table: pd.DataFrame = None, dur_rule: str = "") -> dict:
+    """Sheet laporan Excel. dur_table (opsional) = tabel durasi sejajar seluruh baris File 1 (durlib.attendance_table):
+    bila diisi, sheet Hadir / Hadir (belum pasti) / Belum hadir memuat kolom durasi juga."""
     s = res.summary
     rows = [
         ("Total baris File 1", s["total_1"]), ("Baris File 1 tanpa nama (tidak dicocokkan)", s["blank_1"]),
@@ -434,9 +444,15 @@ def build_report(res: MatchResult) -> dict:
         ("Total entri File 2", s["total_2"]), ("Entri cocok", s["cocok"]), ("Entri ambigu", s["ambigu"]),
         ("Entri tidak cocok (hanya di File 2)", s["tidak_cocok"]), ("Entri kosong", s["kosong"]),
     ]
+    hadir, pasti, belum = res.hadir, res.belum_pasti, res.belum_hadir
+    if dur_table is not None:
+        rows += dl.report_rows(dur_table, dur_rule)
+        hadir = dl.add_duration_columns(hadir, dur_table, res.hadir_pos)
+        pasti = dl.add_duration_columns(pasti, dur_table, res.belum_pasti_pos)
+        belum = dl.add_duration_columns(belum, dur_table, res.belum_hadir_pos)
     sheets = {
         "Ringkasan": pd.DataFrame(rows, columns=["Keterangan", "Jumlah"]),
-        "Hadir": res.hadir, "Hadir (belum pasti)": res.belum_pasti, "Belum hadir": res.belum_hadir,
+        "Hadir": hadir, "Hadir (belum pasti)": pasti, "Belum hadir": belum,
         "Tidak cocok (File 2)": res.only_in_2, "Rincian pencocokan": res.detail,
     }
     if len(res.blank_1):

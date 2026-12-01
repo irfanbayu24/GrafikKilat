@@ -23,6 +23,7 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
+import durlib as dl
 import sheetlib as sl
 
 COUNT_COL = "Jumlah di File 2"
@@ -144,6 +145,9 @@ class CompareResult:
     dup_1: pd.DataFrame
     dup_2: pd.DataFrame
     summary: dict = field(default_factory=dict)
+    # Posisi (mulai 0) tiap baris `found` / `missing` di File 1 — dipakai untuk menempelkan kolom durasi ke laporan.
+    found_pos: np.ndarray = field(default_factory=lambda: np.array([], dtype=int))
+    missing_pos: np.ndarray = field(default_factory=lambda: np.array([], dtype=int))
 
 
 def _free_name(existing, name: str) -> str:
@@ -197,11 +201,32 @@ def compare(df1: pd.DataFrame, key1: str, df2: pd.DataFrame, key2: str,
         "dup_keys_1": len(dup_1), "dup_keys_2": len(dup_2),
     }
     r = lambda d: d.reset_index(drop=True)   # noqa: E731
-    return CompareResult(r(found), r(missing), r(only_in_2), r(blank_1), dup_1, dup_2, summary)
+    return CompareResult(r(found), r(missing), r(only_in_2), r(blank_1), dup_1, dup_2, summary,
+                         found_pos=np.flatnonzero(in2.to_numpy()), missing_pos=np.flatnonzero((ok1 & ~in2).to_numpy()))
 
 
-def build_report(res: CompareResult) -> dict:
-    """Susun sheet laporan Excel: Ringkasan + hasil. Sheet 'perlu dicek' hanya dibuat jika ada isinya."""
+def row_assignments(df1: pd.DataFrame, key1: str, df2: pd.DataFrame, key2: str, opts: Options = Options()) -> list:
+    """Untuk tiap baris File 2: daftar posisi baris File 1 (mulai 0) yang kuncinya sama.
+
+    Kosong ([]) bila kunci File 2 kosong atau tidak ada di File 1. Kunci kembar di File 1 menghasilkan beberapa posisi,
+    sehingga satu sesi dikreditkan ke semuanya. Dipakai menghitung durasi per orang (lihat durlib).
+    """
+    if key1 not in df1.columns or key2 not in df2.columns:
+        raise CheckError("Kolom kunci tidak ditemukan pada salah satu file.")
+    n1 = normalize_keys(df1[key1], opts).to_numpy()
+    by_key: dict = {}
+    for i, k in enumerate(n1):
+        if k != "":
+            by_key.setdefault(k, []).append(i)
+    return [list(by_key.get(k, ())) if k != "" else [] for k in normalize_keys(df2[key2], opts).tolist()]
+
+
+def build_report(res: CompareResult, dur_table: pd.DataFrame = None, dur_rule: str = "") -> dict:
+    """Susun sheet laporan Excel: Ringkasan + hasil. Sheet 'perlu dicek' hanya dibuat jika ada isinya.
+
+    dur_table (opsional) = tabel durasi yang sejajar dengan seluruh baris File 1 (durlib.attendance_table). Bila diisi,
+    sheet 'Sudah ada' dan 'Belum ada' memuat kolom durasi juga, dan Ringkasan memuat aturan serta jumlahnya.
+    """
     s = res.summary
     rows = [
         ("Total baris File 1", s["total_1"]),
@@ -215,10 +240,15 @@ def build_report(res: CompareResult) -> dict:
         ("Kunci kembar di File 1", s["dup_keys_1"]),
         ("Kunci kembar di File 2", s["dup_keys_2"]),
     ]
+    found, missing = res.found, res.missing
+    if dur_table is not None:
+        rows += dl.report_rows(dur_table, dur_rule)
+        found = dl.add_duration_columns(found, dur_table, res.found_pos)
+        missing = dl.add_duration_columns(missing, dur_table, res.missing_pos)
     sheets = {
         "Ringkasan": pd.DataFrame(rows, columns=["Keterangan", "Jumlah"]),
-        "Sudah ada": res.found,
-        "Belum ada": res.missing,
+        "Sudah ada": found,
+        "Belum ada": missing,
         "Hanya di File 2": res.only_in_2,
     }
     if len(res.blank_1):

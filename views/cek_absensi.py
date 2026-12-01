@@ -77,8 +77,13 @@ def cached_csv(sig, name, _df) -> bytes:
 
 
 @st.cache_data(show_spinner="Menyusun laporan Excel…", max_entries=2, ttl=900)
-def cached_report(sig, _res) -> bytes:
-    return sl.to_excel_sheets(checklib.build_report(_res))
+def cached_report(sig, _res, _dur_table=None, dur_rule="") -> bytes:
+    return sl.to_excel_sheets(checklib.build_report(_res, _dur_table, dur_rule))
+
+
+def dur_args(dur) -> tuple:
+    """(tabel durasi, teks aturan, tanda tangan) dari hasil render_duration; (None, "", "") bila aturan durasi nonaktif."""
+    return (dur[0], dur[1].describe(), dur[2]) if dur else (None, "", "")
 
 
 # ---------------------------------------------------------------------------
@@ -290,15 +295,19 @@ def render_flexible(p1: dict, p2: dict) -> None:
         flex_tab(res.detail[res.detail["Status"].isin(pick)].reset_index(drop=True), sig, "rincian",
                  "Tidak ada entri dengan status yang dipilih.")
 
+    dur = render_duration(p1, p2, df1, res.row_persons, res.row_ambiguous, matcher.blank_rows, "flex", sig)
+
+    dtable, drule, dsig = dur_args(dur)
+    rsig = hashlib.md5(repr((sig, dsig)).encode()).hexdigest()   # laporan ikut berubah bila aturan durasi berubah
     st.markdown("#### 📗 Laporan lengkap")
+    if dur:
+        st.caption("⏱️ Aturan durasi aktif: sheet Hadir, Hadir (belum pasti), dan Belum hadir ikut memuat kolom durasi.")
     if st.button("Siapkan laporan Excel", key="ck_f_report_btn"):
-        st.session_state["ck_f_report"] = (sig, sl.to_excel_sheets(matchlib.build_report(res)))
+        st.session_state["ck_f_report"] = (rsig, sl.to_excel_sheets(matchlib.build_report(res, dtable, drule)))
     ready = st.session_state.get("ck_f_report")
-    if ready and ready[0] == sig:
+    if ready and ready[0] == rsig:
         st.download_button("📥 Unduh laporan (.xlsx)", ready[1], file_name="laporan_cek_absensi_fleksibel.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ck_f_report_dl")
-
-    render_duration(p1, p2, df1, res.row_persons, res.row_ambiguous, matcher.blank_rows, "flex", sig)
 
 
 def _free_col(existing, name: str) -> str:
@@ -314,8 +323,11 @@ METHODS = ["Total waktu terhubung — jeda reconnect ikut dihitung (disarankan)"
 
 
 def render_duration(p1: dict, p2: dict, df1: pd.DataFrame, row_persons: list, row_ambiguous: list,
-                    blank_pos: list, scope: str, base_sig: str) -> None:
-    """Aturan durasi untuk log join/leave (mis. laporan Zoom). Dipakai oleh mode persis maupun fleksibel."""
+                    blank_pos: list, scope: str, base_sig: str):
+    """Aturan durasi untuk log join/leave (mis. laporan Zoom). Dipakai oleh mode persis maupun fleksibel.
+
+    Mengembalikan (tabel durasi sejajar baris File 1, aturan, tanda tangan) bila durasi berhasil dihitung,
+    selain itu None — dipakai agar laporan compare ikut memuat kolom durasi."""
     df2 = p2["df"]
     k = f"{scope}_{p2['fk']}"
     st.markdown("#### ⏱️ Aturan durasi kehadiran")
@@ -440,6 +452,7 @@ def render_duration(p1: dict, p2: dict, df1: pd.DataFrame, row_persons: list, ro
     if ready and ready[0] == sig:
         st.download_button("📥 Unduh laporan durasi (.xlsx)", ready[1], file_name="laporan_durasi_kehadiran.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=f"du_report_dl_{k}")
+    return table, rule, sig
 
 
 def render_howto() -> None:
@@ -453,7 +466,9 @@ def render_howto() -> None:
             "5. **Mode fleksibel:** jika File 1 punya kolom **Unit** dan **Nama** terpisah sedangkan File 2 hanya satu kolom teks "
             "seperti `Keuangan - Budi` (nama boleh tidak lengkap), pilih *Cara mencocokkan → fleksibel*.\n\n"
             "6. **Aturan durasi (mis. laporan Zoom):** aktifkan di bagian bawah halaman hasil untuk menghitung lama hadir dari kolom "
-            "Join/Leave. Orang yang putus lalu masuk lagi digabung, dan hadir bila total durasinya memenuhi batas (mis. 60 menit).\n\n"
+            "Join/Leave. Orang yang putus lalu masuk lagi digabung, dan hadir bila total durasinya memenuhi batas (mis. 60 menit). "
+            "Saat aturan durasi aktif, **Laporan lengkap** (Excel) di bagian paling bawah juga memuat kolom durasi di sheet "
+            "hasil compare (Hadir/Sudah ada, Belum hadir/Belum ada, dst.).\n\n"
             "**Tips:** kolom NIP/NIK (16–18 digit) harus berformat *Teks* di Excel. Jika berformat Angka, Excel menyimpan "
             "hanya 15 digit sehingga digit belakangnya berubah menjadi nol."
         )
@@ -567,17 +582,22 @@ def render_exact(p1: dict, p2: dict) -> None:
             st.markdown(f"**Kunci kembar di File 2** ({s['dup_keys_2']:,}) — wajar jika satu orang tercatat beberapa kali:")
             show_df(res.dup_2.head(PREVIEW_ROWS))
 
+    opts = checklib.Options(ignore_case, ignore_spaces, digits_only, strip_zeros)
+    blank_pos = [i for i, kk in enumerate(checklib.normalize_keys(df1[key1], opts).tolist()) if not kk]
+    dur = render_duration(p1, p2, df1, checklib.row_assignments(df1, key1, df2, key2, opts), [], blank_pos, "exact", sig)
+
+    dtable, drule, dsig = dur_args(dur)
+    rsig = hashlib.md5(repr((sig, dsig)).encode()).hexdigest()   # laporan ikut berubah bila aturan durasi berubah
     st.markdown("#### 📗 Laporan lengkap")
+    if dur:
+        st.caption("⏱️ Aturan durasi aktif: sheet Sudah ada dan Belum ada ikut memuat kolom durasi.")
     report_key = "ck_report"
     if st.button("Siapkan laporan Excel", key="ck_report_btn",
-                 help="Satu file Excel berisi Ringkasan, Sudah ada, Belum ada, Hanya di File 2, dan Perlu dicek."):
-        st.session_state[report_key] = (sig, cached_report(sig, res))
+                 help="Satu file Excel berisi Ringkasan, Sudah ada, Belum ada, Hanya di File 2, dan Perlu dicek "
+                      "(plus kolom durasi bila aturan durasi diaktifkan)."):
+        st.session_state[report_key] = (rsig, cached_report(rsig, res, dtable, drule))
     ready = st.session_state.get(report_key)
-    if ready and ready[0] == sig:
+    if ready and ready[0] == rsig:
         st.download_button("📥 Unduh laporan (.xlsx)", ready[1], file_name="laporan_cek_absensi.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ck_report_dl")
     st.caption("Laporan dibuat saat tombol ditekan agar data besar tidak memperlambat halaman.")
-
-    opts = checklib.Options(ignore_case, ignore_spaces, digits_only, strip_zeros)
-    blank_pos = [i for i, kk in enumerate(checklib.normalize_keys(df1[key1], opts).tolist()) if not kk]
-    render_duration(p1, p2, df1, checklib.row_assignments(df1, key1, df2, key2, opts), [], blank_pos, "exact", sig)

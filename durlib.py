@@ -275,6 +275,38 @@ def attendance_from_duration(n1: int, row_persons: list, minutes: pd.Series, rul
     return table, info
 
 
+def _free_col(existing, name: str) -> str:
+    cand, n = name, 2
+    while cand in set(existing):
+        cand, n = f"{name} ({n})", n + 1
+    return cand
+
+
+def add_duration_columns(df: pd.DataFrame, table: pd.DataFrame, positions) -> pd.DataFrame:
+    """Tempel kolom durasi (COLS) ke `df`, satu baris per baris `df`.
+
+    `positions` = posisi (mulai 0) tiap baris `df` di File 1; `table` = hasil attendance_table() yang sejajar dengan
+    seluruh baris File 1. Dipakai agar sheet laporan hasil compare (Sudah ada/Hadir, Belum ada/Belum hadir, dst.)
+    ikut memuat durasi. Baris tanpa sesi (mis. Belum hadir) berisi kosong. Nama kolom yang bentrok diberi akhiran (2).
+    """
+    pos = [int(p) for p in positions]
+    if len(pos) != len(df):
+        raise ValueError("Jumlah posisi baris tidak sama dengan jumlah baris tabel.")
+    out = df.reset_index(drop=True).copy()
+    sub = table.iloc[pos].reset_index(drop=True)
+    for c in COLS:
+        out[_free_col(out.columns, c)] = sub[c].to_numpy()
+    return out
+
+
+def report_rows(table: pd.DataFrame, rule_text: str) -> list:
+    """Baris tambahan untuk sheet Ringkasan laporan compare saat aturan durasi aktif."""
+    st = table["Status durasi"]
+    return [("Aturan durasi", rule_text),
+            ("Memenuhi durasi", int((st == STATUS_OK).sum())),
+            (STATUS_SHORT + " (durasi)", int((st == STATUS_SHORT).sum()))]
+
+
 def final_status(duration_status: str, ambiguous: bool, blank: bool) -> str:
     """Status akhir satu orang di File 1."""
     if blank:

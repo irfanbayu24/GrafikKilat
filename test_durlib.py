@@ -121,6 +121,54 @@ j, _ = dl.parse_times(Z["Join Time"]); l, _ = dl.parse_times(Z["Leave Time"])
 t, _ = dl.attendance_table(3, asg, j, l, dl.Rule())
 check("A: dua sesi tumpang tindih (08:00–09:00) = 60 Memenuhi; B 30 menit Kurang; C tidak ada", t["Status durasi"].tolist() == [dl.STATUS_OK, dl.STATUS_SHORT, ""], t)
 
+print("== 5b. Laporan compare ikut memuat kolom durasi")
+rule_b = dl.Rule()
+resE = ck.compare(F1e, "Email", Z, "User Email")
+tE, _ = dl.attendance_table(len(F1e), ck.row_assignments(F1e, "Email", Z, "User Email"), j, l, rule_b)
+repE = ck.build_report(resE, tE, rule_b.describe())
+sa, sb = repE["Sudah ada"], repE["Belum ada"]
+check("persis: sheet Sudah ada & Belum ada memuat semua kolom durasi", all(c in sa.columns and c in sb.columns for c in dl.COLS), (list(sa.columns), list(sb.columns)))
+check("persis: durasi sejajar orangnya (A=60 Memenuhi, B=30 Kurang)",
+      dict(zip(sa["Nama"], sa["Total durasi (menit)"])) == {"A": 60.0, "B": 30.0}
+      and dict(zip(sa["Nama"], sa["Status durasi"])) == {"A": dl.STATUS_OK, "B": dl.STATUS_SHORT}, sa.to_dict("list"))
+check("persis: sheet Belum ada (C) ada, durasinya kosong", sb["Nama"].tolist() == ["C"] and pd.isna(sb["Total durasi (menit)"].iloc[0]) and sb["Status durasi"].iloc[0] == "", sb.to_dict("list"))
+ring = dict(zip(repE["Ringkasan"]["Keterangan"], repE["Ringkasan"]["Jumlah"]))
+check("persis: Ringkasan memuat aturan & jumlah memenuhi/kurang", ring["Memenuhi durasi"] == 1 and ring["Kurang dari batas (durasi)"] == 1 and "minimal 60 menit" in ring["Aturan durasi"], ring)
+plain = ck.build_report(resE)
+check("persis: tanpa tabel durasi laporan tidak berubah (tanpa kolom durasi)", not any(c in plain["Sudah ada"].columns for c in dl.COLS) and "Aturan durasi" not in plain["Ringkasan"]["Keterangan"].tolist())
+dup = F1e.assign(**{"Total durasi (menit)": ["x", "y", "z"]})
+resD = ck.compare(dup, "Email", Z, "User Email")
+repD = ck.build_report(resD, tE, "r")
+check("kolom bernama sama di File 1 tidak ditimpa (diberi akhiran (2))", "Total durasi (menit)" in repD["Sudah ada"].columns and "Total durasi (menit) (2)" in repD["Sudah ada"].columns
+      and repD["Sudah ada"]["Total durasi (menit)"].tolist() == ["x", "y"], list(repD["Sudah ada"].columns))
+resK = ck.compare(pd.DataFrame({"Email": ["a@x.id", "A@x.id", "c@x.id"], "Nama": ["A1", "A2", "C"]}), "Email", Z, "User Email")
+asgK = ck.row_assignments(pd.DataFrame({"Email": ["a@x.id", "A@x.id", "c@x.id"]}), "Email", Z, "User Email")
+check("kunci kembar di File 1: satu sesi dikreditkan ke kedua baris", asgK[0] == [0, 1] and asgK[3] == [] and asgK[4] == [], asgK)
+check("posisi found/missing mengikuti urutan File 1", resE.found_pos.tolist() == [0, 1] and resE.missing_pos.tolist() == [2], (resE.found_pos, resE.missing_pos))
+try:
+    dl.add_duration_columns(sa, tE, [0])
+    check("jumlah posisi tidak cocok ditolak", False)
+except ValueError:
+    check("jumlah posisi tidak cocok ditolak", True)
+
+resF = ml.run(m, F1, zoom, "Name (Original Name)", "Unit", "Nama")
+tF, _ = dl.attendance_table(len(F1), resF.row_persons, join, leave, rule)
+repF = ml.build_report(resF, tF, rule.describe())
+h, bh = repF["Hadir"], repF["Belum hadir"]
+check("fleksibel: sheet Hadir memuat durasi sejajar nama (Budi 60, Citra 40, Dedi 45, Eka 60)",
+      dict(zip(h["Nama"], h["Total durasi (menit)"])) == {"Budi Santoso": 60.0, "Citra Dewi": 40.0, "Dedi Kurniawan": 45.0, "Eka Putri": 60.0}, h.to_dict("list"))
+check("fleksibel: sheet Belum hadir (Fajar) memuat kolom durasi kosong", bh["Nama"].tolist() == ["Fajar Nugroho"] and all(c in bh.columns for c in dl.COLS)
+      and pd.isna(bh["Total durasi (menit)"].iloc[0]), bh.to_dict("list"))
+check("fleksibel: sheet Hadir (belum pasti) juga memuat kolom durasi", all(c in repF["Hadir (belum pasti)"].columns for c in dl.COLS))
+check("fleksibel: tanpa tabel durasi laporan tidak berubah", not any(c in ml.build_report(resF)["Hadir"].columns for c in dl.COLS))
+xl = sl.to_excel_sheets(repF)
+back = pd.read_excel(io.BytesIO(xl), sheet_name=None)
+check("ditulis ke Excel & terbaca ulang: sheet Hadir/Belum hadir punya kolom durasi + tanggal Join pertama utuh",
+      "Total durasi (menit)" in back["Hadir"].columns and "Total durasi (menit)" in back["Belum hadir"].columns
+      and pd.Timestamp(back["Hadir"].loc[back["Hadir"]["Nama"] == "Eka Putri", "Join pertama"].iloc[0]) == T(8), list(back))
+xl2 = pd.read_excel(io.BytesIO(sl.to_excel_sheets(repE)), sheet_name=None)
+check("Excel persis: Sudah ada & Belum ada punya kolom durasi", "Total durasi (menit)" in xl2["Sudah ada"].columns and "Status durasi" in xl2["Belum ada"].columns, list(xl2["Belum ada"].columns))
+
 print("== 6. Kinerja (20.000 sesi)")
 import time as _t
 rng = np.random.default_rng(3)

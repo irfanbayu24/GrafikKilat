@@ -36,6 +36,11 @@ proses (aman untuk banyak pengguna) dan tidak ada `taskkill`.
 - Aturan pencocokan bisa diatur: abaikan huruf besar/kecil, spasi, hanya angka, nol di depan. Kunci kosong tidak pernah dianggap cocok.
 - **Penting:** NIK (16 digit) / NIP (18 digit) harus berformat *Teks* di Excel. Jika berformat Angka, Excel hanya menyimpan
   15 digit sehingga digit belakangnya berubah menjadi nol; aplikasi memberi peringatan jika mendeteksinya.
+- **Durasi kehadiran (log Join/Leave, mis. Zoom):** aktifkan di bagian bawah halaman hasil. **Laporan lengkap (Excel)** lalu
+  ikut memuat kolom durasi (*Total durasi (menit)*, *Jumlah sesi*, *Join pertama*, *Leave terakhir*, *Reconnect (jeda kecil)*,
+  *Jeda panjang*, *Status durasi*) di sheet hasil compare: **Sudah ada / Belum ada** (mode persis) atau **Hadir / Hadir (belum pasti) /
+  Belum hadir** (mode fleksibel). Baris tanpa sesi (mis. Belum hadir) berisi kolom durasi kosong. Sheet *Ringkasan* memuat
+  aturan durasi dan jumlah yang memenuhi/kurang.
 - Cepat untuk data besar (60.000 baris dibandingkan dalam < 1 detik).
 - **Mode fleksibel (Unit + Nama → satu kolom teks):** File 1 punya kolom *Unit* dan *Nama* terpisah, File 2 hanya satu kolom
   seperti `BKT - Budi`. Dibaca per kata: urutan `Unit - Nama` atau `Nama - Unit` sama saja; nama boleh sebagian (`Budi`),
@@ -53,7 +58,8 @@ proses (aman untuk banyak pengguna) dan tidak ada `taskkill`.
 | `certlib.py` | Validasi template, mail merge, nama file aman, konversi PDF (tanpa Streamlit) |
 | `checklib.py` | Normalisasi kunci, perbandingan dua daftar, laporan (tanpa Streamlit) |
 | `matchlib.py` | Pencocokan fleksibel Unit+Nama ↔ satu kolom teks (tanpa Streamlit) |
-| `tests/` | `python tests/test_sheetlib.py` · `test_certlib.py` · `test_checklib.py` · `test_matchlib.py` |
+| `durlib.py` | Durasi kehadiran dari log Join/Leave + kolom durasi untuk laporan compare (tanpa Streamlit) |
+| `tests/` | `python tests/test_sheetlib.py` · `test_certlib.py` · `test_checklib.py` · `test_matchlib.py` · `test_durlib.py` |
 
 ## Privasi
 Berkas hanya diproses di memori server (cache kedaluwarsa ±30 menit) dan tidak disimpan permanen.
