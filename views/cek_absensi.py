@@ -2,7 +2,7 @@
 views/cek_absensi.py — menu "Cek Absensi": bandingkan dua daftar lewat kolom kunci (NIP/NIK/ID/email/nama).
 
 File 1 = daftar acuan (mis. semua pegawai/peserta)   File 2 = daftar pembanding (mis. yang hadir)
-Hasil: sudah ada · belum ada · hanya di File 2 · perlu dicek (kunci kosong/kembar) + laporan Excel.
+Hasil: Hadir · Tidak Hadir · hanya di File 2 · perlu dicek (kunci kosong/kembar) + laporan Excel.
 """
 import hashlib
 from datetime import time
@@ -280,7 +280,7 @@ def render_flexible(p1: dict, p2: dict) -> None:
     with t1:
         st.caption("Diurutkan dari keyakinan terendah agar mudah diperiksa. **Tinggi** = unit dan nama persis; "
                    "**Sedang** = nama sebagian; **Rendah** = unit tak terbaca atau ada kata asing.")
-        flex_tab(res.hadir, sig, "hadir", "Belum ada yang tercatat hadir.", sort_low_conf_first=True)
+        flex_tab(res.hadir, sig, "hadir", "Tidak Hadir yang tercatat hadir.", sort_low_conf_first=True)
     with t2:
         flex_tab(res.belum_pasti, sig, "belum_pasti", "Tidak ada yang ambigu.")
     with t3:
@@ -387,7 +387,7 @@ def render_duration(p1: dict, p2: dict, df1: pd.DataFrame, row_persons: list, ro
     for n in notes:
         st.warning("⚠️ " + esc_md(n))
     if info["rows_matched"] == 0:
-        st.warning("Belum ada baris File 2 yang cocok dengan File 1, sehingga durasi belum bisa dihitung. "
+        st.warning("Tidak Hadir baris File 2 yang cocok dengan File 1, sehingga durasi belum bisa dihitung. "
                    "Periksa pengaturan pencocokan di atas.")
         return
     skipped = [f"{info['unreadable']:,} sesi dengan waktu tidak terbaca" if info["unreadable"] else "",
@@ -428,7 +428,7 @@ def render_duration(p1: dict, p2: dict, df1: pd.DataFrame, row_persons: list, ro
     t1, t2, t3, t4, t5 = st.tabs([f"✅ Hadir ({len(hadir):,})", f"⏳ Kurang dari batas ({len(short):,})",
                                   f"❌ Belum hadir ({len(belum):,})", f"❓ Belum pasti ({len(pasti):,})", "📋 Semua"])
     with t1:
-        flex_tab(hadir, sig, "durasi_hadir", "Belum ada yang memenuhi batas durasi.")
+        flex_tab(hadir, sig, "durasi_hadir", "Tidak Hadir yang memenuhi batas durasi.")
     with t2:
         st.caption("Terhubung tetapi belum memenuhi batas; yang paling dekat dengan batas ada di atas.")
         flex_tab(short, sig, "durasi_kurang", "Tidak ada yang kurang dari batas.")
@@ -461,14 +461,14 @@ def render_howto() -> None:
             "1. **File 1** = daftar acuan, mis. semua pegawai/peserta yang seharusnya hadir.\n"
             "2. **File 2** = daftar pembanding, mis. daftar hadir (rekap Zoom, absensi, dll.).\n"
             "3. Pilih **kolom kunci** di masing-masing file (NIP, NIK, ID, email, atau nama). Nama kolomnya boleh berbeda.\n"
-            "4. Hasil muncul otomatis: **sudah ada** (hadir), **belum ada** (belum hadir), **hanya di File 2** "
+            "4. Hasil muncul otomatis: **Hadir** (hadir), **Tidak Hadir** (belum hadir), **hanya di File 2** "
             "(hadir tapi tidak terdaftar), dan **perlu dicek** (kunci kosong/kembar). Semuanya bisa diunduh dalam satu laporan Excel.\n\n"
             "5. **Mode fleksibel:** jika File 1 punya kolom **Unit** dan **Nama** terpisah sedangkan File 2 hanya satu kolom teks "
             "seperti `Keuangan - Budi` (nama boleh tidak lengkap), pilih *Cara mencocokkan → fleksibel*.\n\n"
             "6. **Aturan durasi (mis. laporan Zoom):** aktifkan di bagian bawah halaman hasil untuk menghitung lama hadir dari kolom "
             "Join/Leave. Orang yang putus lalu masuk lagi digabung, dan hadir bila total durasinya memenuhi batas (mis. 60 menit). "
             "Saat aturan durasi aktif, **Laporan lengkap** (Excel) di bagian paling bawah juga memuat kolom durasi di sheet "
-            "hasil compare (Hadir/Sudah ada, Belum hadir/Belum ada, dst.).\n\n"
+            "hasil compare (Hadir/Hadir, Belum hadir/Tidak Hadir, dst.).\n\n"
             "**Tips:** kolom NIP/NIK (16–18 digit) harus berformat *Teks* di Excel. Jika berformat Angka, Excel menyimpan "
             "hanya 15 digit sehingga digit belakangnya berubah menjadi nol."
         )
@@ -488,7 +488,7 @@ def table_tab(df: pd.DataFrame, sig: str, name: str, fname: str, empty_msg: str)
 
 def render() -> None:
     st.title("✅ Cek Absensi")
-    st.caption("Bandingkan dua daftar lewat kolom kunci: siapa yang sudah ada, belum ada, atau hanya ada di salah satu file.")
+    st.caption("Bandingkan dua daftar lewat kolom kunci: siapa yang Hadir, Tidak Hadir, atau hanya ada di salah satu file.")
 
     c1, c2 = st.columns(2)
     p1 = file_panel("ck_1", "1️⃣ File 1 — daftar acuan (mis. semua pegawai/peserta)", c1)
@@ -522,7 +522,7 @@ def render_exact(p1: dict, p2: dict) -> None:
         ignore_spaces = o1.checkbox("Abaikan spasi", True, key="ck_o_space")
         digits_only = o2.checkbox("Hanya angka (mis. NIP/NIK yang ditulis dengan pemisah)", False, key="ck_o_digits")
         strip_zeros = o2.checkbox("Abaikan angka nol di depan (00123 = 123)", False, key="ck_o_zero")
-        extras = st.multiselect("Tambahkan kolom dari File 2 ke hasil 'Sudah ada'",
+        extras = st.multiselect("Tambahkan kolom dari File 2 ke hasil 'Hadir'",
                                 [c for c in cols2 if c != key2], key=f"ck_extra_{p2['fk']}_{key2}")
 
     n_bad = max(checklib.precision_warning_count(df1[key1]), checklib.precision_warning_count(df2[key2]))
@@ -547,15 +547,15 @@ def render_exact(p1: dict, p2: dict) -> None:
     st.markdown("#### 📊 Ringkasan")
     m = st.columns(4)
     m[0].metric("Baris File 1", f"{s['total_1']:,}")
-    m[1].metric("✅ Sudah ada", f"{s['found']:,}")
-    m[2].metric("❌ Belum ada", f"{s['missing']:,}")
+    m[1].metric("✅ Hadir", f"{s['found']:,}")
+    m[2].metric("❌ Tidak Hadir", f"{s['missing']:,}")
     m[3].metric("➕ Hanya di File 2", f"{s['only_2']:,}")
-    st.progress(min(s["pct_found"] / 100, 1.0), text=f"{s['pct_found']}% baris File 1 (yang punya kunci) sudah ada di File 2")
+    st.progress(min(s["pct_found"] / 100, 1.0), text=f"{s['pct_found']}% baris File 1 (yang punya kunci) Hadir di File 2")
     if s["blank_1"] or s["dup_keys_1"] or s["dup_keys_2"]:
         st.caption(f"⚠️ Perlu dicek: {s['blank_1']:,} baris File 1 tanpa kunci · {s['dup_keys_1']:,} kunci kembar di File 1 "
                    f"· {s['dup_keys_2']:,} kunci kembar di File 2 (lihat tab **Perlu dicek**).")
 
-    t1, t2, t3, t4 = st.tabs([f"✅ Sudah ada ({s['found']:,})", f"❌ Belum ada ({s['missing']:,})",
+    t1, t2, t3, t4 = st.tabs([f"✅ Hadir ({s['found']:,})", f"❌ Tidak Hadir ({s['missing']:,})",
                               f"➕ Hanya di File 2 ({s['only_2']:,})",
                               f"⚠️ Perlu dicek ({s['blank_1'] + s['dup_keys_1'] + s['dup_keys_2']:,})"])
     with t1:
@@ -563,7 +563,7 @@ def render_exact(p1: dict, p2: dict) -> None:
         table_tab(res.found, sig, "sudah_ada", "sudah_ada.csv", "Tidak ada baris yang kuncinya ditemukan di File 2.")
     with t2:
         st.caption("Baris File 1 yang kuncinya tidak ditemukan di File 2 (mis. belum hadir).")
-        table_tab(res.missing, sig, "belum_ada", "belum_ada.csv", "🎉 Semua baris File 1 sudah ada di File 2.")
+        table_tab(res.missing, sig, "belum_ada", "belum_ada.csv", "🎉 Semua baris File 1 Hadir di File 2.")
     with t3:
         st.caption("Baris File 2 yang kuncinya tidak ada di File 1 (mis. hadir tetapi tidak terdaftar).")
         table_tab(res.only_in_2, sig, "hanya_di_file_2", "hanya_di_file_2.csv", "Semua baris File 2 terdaftar di File 1.")
@@ -590,10 +590,10 @@ def render_exact(p1: dict, p2: dict) -> None:
     rsig = hashlib.md5(repr((sig, dsig)).encode()).hexdigest()   # laporan ikut berubah bila aturan durasi berubah
     st.markdown("#### 📗 Laporan lengkap")
     if dur:
-        st.caption("⏱️ Aturan durasi aktif: sheet Sudah ada dan Belum ada ikut memuat kolom durasi.")
+        st.caption("⏱️ Aturan durasi aktif: sheet Hadir dan Tidak Hadir ikut memuat kolom durasi.")
     report_key = "ck_report"
     if st.button("Siapkan laporan Excel", key="ck_report_btn",
-                 help="Satu file Excel berisi Ringkasan, Sudah ada, Belum ada, Hanya di File 2, dan Perlu dicek "
+                 help="Satu file Excel berisi Ringkasan, Hadir, Tidak Hadir, Hanya di File 2, dan Perlu dicek "
                       "(plus kolom durasi bila aturan durasi diaktifkan)."):
         st.session_state[report_key] = (rsig, cached_report(rsig, res, dtable, drule))
     ready = st.session_state.get(report_key)
