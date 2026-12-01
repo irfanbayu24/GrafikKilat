@@ -1,12 +1,13 @@
 # 📊 Visualisasi Spreadsheet  ·  🎓 AUTOCert  ·  ✅ Cek Absensi
 
-Aplikasi Streamlit dengan tiga menu (sidebar kiri):
+Aplikasi Streamlit dengan empat menu (sidebar kiri):
 
 | Menu | Fungsi |
 |---|---|
 | 📊 **Visualisasi Spreadsheet** | Unggah spreadsheet → ringkasan, grafik interaktif, korelasi, tabel yang bisa difilter & diunduh |
 | 🎓 **AUTOCert** | Template Word (.docx) + data peserta → sertifikat massal (PDF/DOCX) dalam satu ZIP |
 | ✅ **Cek Absensi** | Bandingkan dua daftar lewat kolom kunci: sudah ada / belum ada / hanya di File 2 + laporan Excel |
+| 🔄 **Convert Data** | Rapikan NIP (angka saja), hapus gelar pada nama, pilih kolom, unduh Excel — siapkan data sebelum Cek Absensi |
 
 ## Menjalankan
 ```bash
@@ -48,18 +49,28 @@ proses (aman untuk banyak pengguna) dan tidak ada `taskkill`.
   dikenali dari kata atau singkatannya. Nama yang cocok dengan lebih dari satu orang **tidak ditebak** — ditandai
   *Hadir (belum pasti)*. Setiap kecocokan diberi keyakinan Tinggi/Sedang/Rendah, ada tab *Rincian* dan penguji satu teks.
 
+## Convert Data
+1. Unggah file (xlsx, xlsm, xls, ods, csv), pilih sheet dan baris header bila perlu.
+2. **Kolom NIP/NIK** → dijadikan angka saja (tanda petik, spasi, titik, strip, huruf dibuang). Hasilnya berupa *teks*, jadi
+   NIP 16–18 digit tidak terpotong. Peringatan muncul bila kolom berisi angka ≥ 16 digit (digit belakang sudah rusak di Excel).
+3. **Kolom nama** → gelar depan (Dr., Drs., Ir., H., Hj., Prof., …) dan belakang (S.Kom, M.M., S.T., …) dihapus, huruf awal kata
+   dikapitalkan. Opsi: buang teks setelah koma/titik koma/garis miring. Gelar hanya dihapus bila berdiri sendiri sebagai satu kata,
+   jadi nama seperti *Irfan*, *Irma*, atau *Drajat* tidak rusak.
+4. Pilih kolom yang diekspor → **Proses Data** → unduh Excel. Ringkasan jumlah yang dirapikan dan contoh sebelum/sesudah ditampilkan.
+
 ## Struktur
 | File | Isi |
 |---|---|
 | `app.py` | Pintu masuk + menu navigasi |
-| `views/visualisasi.py`, `views/autocert.py`, `views/cek_absensi.py` | Antarmuka tiap menu |
+| `views/visualisasi.py`, `views/autocert.py`, `views/cek_absensi.py`, `views/convert_data.py` | Antarmuka tiap menu |
 | `views/common.py` | Helper bersama (escape markdown, ingat berkas antar-menu) |
 | `sheetlib.py` | Validasi/baca/analisis spreadsheet (tanpa Streamlit) |
 | `certlib.py` | Validasi template, mail merge, nama file aman, konversi PDF (tanpa Streamlit) |
 | `checklib.py` | Normalisasi kunci, perbandingan dua daftar, laporan (tanpa Streamlit) |
 | `matchlib.py` | Pencocokan fleksibel Unit+Nama ↔ satu kolom teks (tanpa Streamlit) |
 | `durlib.py` | Durasi kehadiran dari log Join/Leave + kolom durasi untuk laporan compare (tanpa Streamlit) |
-| `tests/` | `python tests/test_sheetlib.py` · `test_certlib.py` · `test_checklib.py` · `test_matchlib.py` · `test_durlib.py` |
+| `convertlib.py` | Rapikan NIP (angka saja) dan hapus gelar pada nama (tanpa Streamlit) |
+| `tests/` | `python tests/test_sheetlib.py` · `test_certlib.py` · `test_checklib.py` · `test_matchlib.py` · `test_durlib.py` · `test_convertlib.py` |
 
 ## Privasi
 Berkas hanya diproses di memori server (cache kedaluwarsa ±30 menit) dan tidak disimpan permanen.
