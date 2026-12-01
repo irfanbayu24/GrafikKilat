@@ -367,8 +367,11 @@ def _infer_series(s: pd.Series) -> pd.Series:
 
 
 def build_dataframe(raw: pd.DataFrame, header_row: int = 0, drop_duplicates: bool = False,
-                    drop_summary: bool = True) -> tuple[pd.DataFrame, int]:
-    """Ubah tabel mentah menjadi DataFrame rapi. Mengembalikan (df, jumlah_baris_total_dibuang)."""
+                    drop_summary: bool = True, infer: bool = True) -> tuple[pd.DataFrame, int]:
+    """Ubah tabel mentah menjadi DataFrame rapi. Mengembalikan (df, jumlah_baris_total_dibuang).
+
+    infer=False: nilai sel dibiarkan apa adanya (tanpa tebak tipe angka/tanggal).
+    """
     if raw.empty:
         return pd.DataFrame(), 0
     header_row = max(0, min(int(header_row), len(raw) - 1))
@@ -381,8 +384,9 @@ def build_dataframe(raw: pd.DataFrame, header_row: int = 0, drop_duplicates: boo
     if drop_summary and not body.empty:
         body, removed = _drop_summary_rows(body)
     body = body.reset_index(drop=True)
-    for c in body.columns:
-        body[c] = _infer_series(body[c])
+    if infer:
+        for c in body.columns:
+            body[c] = _infer_series(body[c])
     if drop_duplicates:
         body = body.drop_duplicates().reset_index(drop=True)
     return body, removed
